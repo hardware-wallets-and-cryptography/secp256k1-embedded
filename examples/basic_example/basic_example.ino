@@ -31,7 +31,7 @@ void secp_example(){
 
   // first we need to create the context
   // this is the size of memory to be allocated
-  size_t context_size = secp256k1_context_preallocated_size(SECP256K1_CONTEXT_VERIFY | SECP256K1_CONTEXT_SIGN);
+  size_t context_size = secp256k1_context_preallocated_size(SECP256K1_CONTEXT_NONE);
   Serial.print("Context size: ");
   Serial.print(context_size);
   Serial.println(" bytes");
@@ -39,7 +39,7 @@ void secp_example(){
   // creating the context
   // you can also preallocate it yourself and
   // pass to secp256k1_context_preallocated_create
-  ctx = secp256k1_context_create(SECP256K1_CONTEXT_VERIFY | SECP256K1_CONTEXT_SIGN);
+  ctx = secp256k1_context_create(SECP256K1_CONTEXT_NONE);
   Serial.print("Context created\r\n");
 
   // if you have true random number generator

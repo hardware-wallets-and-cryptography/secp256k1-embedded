@@ -36,11 +36,11 @@ void secp_example(){
  
     // first we need to create the context
     // this is the size of memory to be allocated
-    size_t context_size = secp256k1_context_preallocated_size(SECP256K1_CONTEXT_VERIFY | SECP256K1_CONTEXT_SIGN);
+    size_t context_size = secp256k1_context_preallocated_size(SECP256K1_CONTEXT_NONE);
     printf("Context size: %u bytes\r\n", context_size);
  
     // creating the context
-    ctx = secp256k1_context_create(SECP256K1_CONTEXT_VERIFY | SECP256K1_CONTEXT_SIGN);
+    ctx = secp256k1_context_create(SECP256K1_CONTEXT_NONE);
     printf("Context created\r\n");
  
     printf("=== Secret key ===\r\n");
