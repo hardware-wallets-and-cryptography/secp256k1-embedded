@@ -302,52 +302,55 @@ STATIC mp_obj_t usecp256k1_ecdsa_signature_normalize(const mp_obj_t arg){
 
 STATIC MP_DEFINE_CONST_FUN_OBJ_1(usecp256k1_ecdsa_signature_normalize_obj, usecp256k1_ecdsa_signature_normalize);
 
+// nonce_function_default(msg32, key32, [algo16, data32, attempt])
 // same as secp256k1_nonce_function_rfc6979
 STATIC mp_obj_t usecp256k1_nonce_function_default(mp_uint_t n_args, const mp_obj_t *args){
     mp_buffer_info_t msgbuf;
     mp_get_buffer_raise(args[0], &msgbuf, MP_BUFFER_READ);
     if(msgbuf.len != 32){
         mp_raise_ValueError(MP_ERROR_TEXT("Message should be 32 bytes long"));
-        return mp_const_none;
     }
     mp_buffer_info_t secbuf;
     mp_get_buffer_raise(args[1], &secbuf, MP_BUFFER_READ);
     if(secbuf.len != 32){
         mp_raise_ValueError(MP_ERROR_TEXT("Secret should be 32 bytes long"));
-        return mp_const_none;
     }
-    unsigned char *algo16 = NULL;
-    void *data = NULL;
-    int attempt = 0;
-    // result
+    const unsigned char *algo16 = NULL;
+    const unsigned char *data = NULL;
+    unsigned int attempt = 0;
+    if(n_args > 2 && args[2] != mp_const_none){
+        mp_buffer_info_t algbuf;
+        mp_get_buffer_raise(args[2], &algbuf, MP_BUFFER_READ);
+        if(algbuf.len != 16){
+            mp_raise_ValueError(MP_ERROR_TEXT("Algo should be 16 bytes long"));
+        }
+        algo16 = algbuf.buf;
+    }
+    if(n_args > 3 && args[3] != mp_const_none){
+        mp_buffer_info_t databuf;
+        mp_get_buffer_raise(args[3], &databuf, MP_BUFFER_READ);
+        if(databuf.len != 32){
+            mp_raise_ValueError(MP_ERROR_TEXT("Data should be 32 bytes long"));
+        }
+        data = databuf.buf;
+    }
+    if(n_args > 4){
+        mp_int_t a = mp_obj_get_int(args[4]);
+        if(a < 0){
+            mp_raise_ValueError(MP_ERROR_TEXT("Attempt should not be negative"));
+        }
+        attempt = (unsigned int)a;
+    }
+    // allocate the result only after all arguments are validated
     vstr_t nonce;
     vstr_init_len(&nonce, 32);
-    if(n_args > 2){
-        if(args[2] != mp_const_none){
-            mp_buffer_info_t algbuf;
-            mp_get_buffer_raise(args[0], &algbuf, MP_BUFFER_READ);
-            algo16 = algbuf.buf;
-        }
-        if(n_args > 3 && args[3]!=mp_const_none){
-            mp_buffer_info_t databuf;
-            if (!mp_get_buffer(args[3], &databuf, MP_BUFFER_READ)) {
-                data = (void*) args[3];
-            }else{
-                data = (void*) databuf.buf;
-            }
-        }
-        if(n_args > 4){
-            attempt = mp_obj_get_int(args[4]);
-        }
-    }
-    int res = secp256k1_nonce_function_default((unsigned char*)nonce.buf, msgbuf.buf, secbuf.buf, algo16, data, attempt);
+    int res = secp256k1_nonce_function_default((unsigned char*)nonce.buf, msgbuf.buf, secbuf.buf, algo16, (void*)data, attempt);
     if(!res){
         mp_raise_ValueError(MP_ERROR_TEXT("Failed to calculate nonce"));
-        return mp_const_none;
     }
     return mp_obj_new_str_from_vstr(&mp_type_bytes, &nonce);
 }
-STATIC MP_DEFINE_CONST_FUN_OBJ_VAR(usecp256k1_nonce_function_default_obj, 2, usecp256k1_nonce_function_default);
+STATIC MP_DEFINE_CONST_FUN_OBJ_VAR_BETWEEN(usecp256k1_nonce_function_default_obj, 2, 5, usecp256k1_nonce_function_default);
 
 STATIC mp_obj_t mp_nonce_callback = NULL;
 STATIC mp_obj_t mp_nonce_data = NULL;
