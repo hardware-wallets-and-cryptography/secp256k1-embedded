@@ -456,7 +456,7 @@ STATIC mp_obj_t usecp256k1_ec_privkey_negate(mp_obj_t arg){
     memcpy((byte*)vstr.buf, buf.buf, 32);
 
     int res = secp256k1_ec_seckey_negate(ctx, (unsigned char *)vstr.buf);
-    if(!res){ // never happens according to the API
+    if(!res){ // cannot fail for a valid key: negation always succeeds
         mp_raise_ValueError(MP_ERROR_TEXT("Failed to negate the private key"));
         return mp_const_none;
     }
@@ -480,7 +480,7 @@ STATIC mp_obj_t usecp256k1_ec_pubkey_negate(mp_obj_t arg){
     memcpy((byte*)vstr.buf, buf.buf, 64);
 
     int res = secp256k1_ec_pubkey_negate(ctx, (secp256k1_pubkey *)vstr.buf);
-    if(!res){ // never happens according to the API
+    if(!res){ // fails only if the 64 bytes are not a valid pubkey
         mp_raise_ValueError(MP_ERROR_TEXT("Failed to negate the public key"));
         return mp_const_none;
     }
@@ -508,7 +508,7 @@ STATIC mp_obj_t usecp256k1_ec_privkey_tweak_add(mp_obj_t privarg, const mp_obj_t
     }
 
     int res = secp256k1_ec_seckey_tweak_add(ctx, privbuf.buf, tweakbuf.buf);
-    if(!res){ // never happens according to the API
+    if(!res){ // tweak >= N, or the result is zero (the key is zeroed)
         mp_raise_ValueError(MP_ERROR_TEXT("Failed to tweak the private key"));
         return mp_const_none;
     }
@@ -539,7 +539,7 @@ STATIC mp_obj_t usecp256k1_ec_privkey_add(mp_obj_t privarg, const mp_obj_t tweak
     memcpy((byte*)priv2.buf, privbuf.buf, 32);
 
     int res = secp256k1_ec_seckey_tweak_add(ctx, (unsigned char *)priv2.buf, tweakbuf.buf);
-    if(!res){ // never happens according to the API
+    if(!res){ // tweak >= N, or the result is zero
         mp_raise_ValueError(MP_ERROR_TEXT("Failed to tweak the private key"));
         return mp_const_none;
     }
@@ -568,7 +568,7 @@ STATIC mp_obj_t usecp256k1_ec_pubkey_tweak_add(mp_obj_t pubarg, const mp_obj_t t
     }
 
     int res = secp256k1_ec_pubkey_tweak_add(ctx, &pub, tweakbuf.buf);
-    if(!res){ // never happens according to the API
+    if(!res){ // invalid pubkey, tweak >= N, or the result is the point at infinity
         mp_raise_ValueError(MP_ERROR_TEXT("Failed to tweak the public key"));
         return mp_const_none;
     }
@@ -598,7 +598,7 @@ STATIC mp_obj_t usecp256k1_ec_pubkey_add(mp_obj_t pubarg, const mp_obj_t tweakar
     }
 
     int res = secp256k1_ec_pubkey_tweak_add(ctx, &pub, tweakbuf.buf);
-    if(!res){ // never happens according to the API
+    if(!res){ // invalid pubkey, tweak >= N, or the result is the point at infinity
         mp_raise_ValueError(MP_ERROR_TEXT("Failed to tweak the public key"));
         return mp_const_none;
     }
@@ -629,7 +629,7 @@ STATIC mp_obj_t usecp256k1_ec_privkey_tweak_mul(mp_obj_t privarg, const mp_obj_t
     }
 
     int res = secp256k1_ec_seckey_tweak_mul(ctx, privbuf.buf, tweakbuf.buf);
-    if(!res){ // never happens according to the API
+    if(!res){ // tweak is zero or >= N (the key is zeroed)
         mp_raise_ValueError(MP_ERROR_TEXT("Failed to tweak the private key"));
         return mp_const_none;
     }
@@ -658,7 +658,7 @@ STATIC mp_obj_t usecp256k1_ec_pubkey_tweak_mul(mp_obj_t pubarg, const mp_obj_t t
     }
 
     int res = secp256k1_ec_pubkey_tweak_mul(ctx, &pub, tweakbuf.buf);
-    if(!res){ // never happens according to the API
+    if(!res){ // invalid pubkey, or tweak is zero or >= N
         mp_raise_ValueError(MP_ERROR_TEXT("Failed to tweak the public key"));
         return mp_const_none;
     }
