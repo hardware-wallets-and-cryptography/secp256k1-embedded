@@ -20,6 +20,14 @@
 #define MP_ERROR_TEXT(x) (x)
 #endif
 
+// Zero a buffer in a way the compiler may not optimize away.
+STATIC void secure_zero(void *buf, size_t len){
+    volatile unsigned char *p = (volatile unsigned char *)buf;
+    while(len--){
+        *p++ = 0;
+    }
+}
+
 // global context
 // Upper bound for secp256k1_context_preallocated_size(); checked at runtime.
 #define PREALLOCATED_CTX_SIZE 880
@@ -33,14 +41,18 @@ STATIC union {
 } preallocated_ctx;
 STATIC secp256k1_context * ctx = NULL;
 
-void maybe_init_ctx(){
+STATIC void maybe_init_ctx(void){
     if(ctx != NULL){
         return;
     }
     if(secp256k1_context_preallocated_size(SECP256K1_CONTEXT_NONE) > sizeof(preallocated_ctx.bytes)){
         mp_raise_msg(&mp_type_RuntimeError, MP_ERROR_TEXT("secp256k1 context buffer too small"));
     }
-    ctx = secp256k1_context_preallocated_create((void *)preallocated_ctx.bytes, SECP256K1_CONTEXT_NONE);
+    secp256k1_context *c = secp256k1_context_preallocated_create((void *)preallocated_ctx.bytes, SECP256K1_CONTEXT_NONE);
+    if(c == NULL){
+        mp_raise_msg(&mp_type_RuntimeError, MP_ERROR_TEXT("Failed to create secp256k1 context"));
+    }
+    ctx = c;
 }
 
 // randomize context using 32-byte seed
@@ -139,16 +151,16 @@ STATIC mp_obj_t usecp256k1_ec_pubkey_serialize(mp_uint_t n_args, const mp_obj_t 
     if(n_args > 1){
         flag = mp_obj_get_int(args[1]);
     }
-    byte out[65];
+    // serialize straight into the result, then trim it to the real length
+    vstr_t vstr;
+    vstr_init_len(&vstr, 65);
     size_t len = 65;
-    int res = secp256k1_ec_pubkey_serialize(ctx, out, &len, &pubkey, flag);
+    int res = secp256k1_ec_pubkey_serialize(ctx, (unsigned char *)vstr.buf, &len, &pubkey, flag);
     if(!res){
         mp_raise_ValueError(MP_ERROR_TEXT("Failed serializing public key"));
         return mp_const_none;
     }
-    vstr_t vstr;
-    vstr_init_len(&vstr, len);
-    memcpy((byte*)vstr.buf, out, len);
+    vstr.len = len;
     return mp_obj_new_str_from_vstr(&mp_type_bytes, &vstr);
 }
 
@@ -209,17 +221,15 @@ STATIC mp_obj_t usecp256k1_ecdsa_signature_serialize_der(const mp_obj_t arg){
     }
     secp256k1_ecdsa_signature sig;
     memcpy(sig.data, buf.buf, 64);
-    byte out[78];
+    vstr_t vstr;
+    vstr_init_len(&vstr, 78);
     size_t len = 78;
-    int res = secp256k1_ecdsa_signature_serialize_der(ctx, out, &len, &sig);
+    int res = secp256k1_ecdsa_signature_serialize_der(ctx, (unsigned char *)vstr.buf, &len, &sig);
     if(!res){
         mp_raise_ValueError(MP_ERROR_TEXT("Failed serializing der signature"));
         return mp_const_none;
     }
-    vstr_t vstr;
-    vstr_init_len(&vstr, len);
-    memcpy((byte*)vstr.buf, out, len);
-
+    vstr.len = len;
     return mp_obj_new_str_from_vstr(&mp_type_bytes, &vstr);
 }
 
@@ -461,7 +471,7 @@ STATIC mp_obj_t usecp256k1_ec_pubkey_negate(mp_obj_t arg){
     mp_buffer_info_t buf;
     mp_get_buffer_raise(arg, &buf, MP_BUFFER_READ);
     if(buf.len != 64){
-        mp_raise_ValueError(MP_ERROR_TEXT("Publick key should be 64 bytes long"));
+        mp_raise_ValueError(MP_ERROR_TEXT("Public key should be 64 bytes long"));
         return mp_const_none;
     }
 
@@ -513,14 +523,14 @@ STATIC mp_obj_t usecp256k1_ec_privkey_add(mp_obj_t privarg, const mp_obj_t tweak
     mp_buffer_info_t privbuf;
     mp_get_buffer_raise(privarg, &privbuf, MP_BUFFER_READ);
     if(privbuf.len != 32){
-        mp_raise_ValueError("Private key should be 32 bytes long");
+        mp_raise_ValueError(MP_ERROR_TEXT("Private key should be 32 bytes long"));
         return mp_const_none;
     }
 
     mp_buffer_info_t tweakbuf;
     mp_get_buffer_raise(tweakarg, &tweakbuf, MP_BUFFER_READ);
     if(tweakbuf.len != 32){
-        mp_raise_ValueError("Tweak should be 32 bytes long");
+        mp_raise_ValueError(MP_ERROR_TEXT("Tweak should be 32 bytes long"));
         return mp_const_none;
     }
 
@@ -530,7 +540,7 @@ STATIC mp_obj_t usecp256k1_ec_privkey_add(mp_obj_t privarg, const mp_obj_t tweak
 
     int res = secp256k1_ec_seckey_tweak_add(ctx, (unsigned char *)priv2.buf, tweakbuf.buf);
     if(!res){ // never happens according to the API
-        mp_raise_ValueError("Failed to tweak the private key");
+        mp_raise_ValueError(MP_ERROR_TEXT("Failed to tweak the private key"));
         return mp_const_none;
     }
     return mp_obj_new_str_from_vstr(&mp_type_bytes, &priv2);
@@ -574,7 +584,7 @@ STATIC mp_obj_t usecp256k1_ec_pubkey_add(mp_obj_t pubarg, const mp_obj_t tweakar
     mp_buffer_info_t pubbuf;
     mp_get_buffer_raise(pubarg, &pubbuf, MP_BUFFER_READ);
     if(pubbuf.len != 64){
-        mp_raise_ValueError("Public key should be 64 bytes long");
+        mp_raise_ValueError(MP_ERROR_TEXT("Public key should be 64 bytes long"));
         return mp_const_none;
     }
     secp256k1_pubkey pub;
@@ -583,13 +593,13 @@ STATIC mp_obj_t usecp256k1_ec_pubkey_add(mp_obj_t pubarg, const mp_obj_t tweakar
     mp_buffer_info_t tweakbuf;
     mp_get_buffer_raise(tweakarg, &tweakbuf, MP_BUFFER_READ);
     if(tweakbuf.len != 32){
-        mp_raise_ValueError("Tweak should be 32 bytes long");
+        mp_raise_ValueError(MP_ERROR_TEXT("Tweak should be 32 bytes long"));
         return mp_const_none;
     }
 
     int res = secp256k1_ec_pubkey_tweak_add(ctx, &pub, tweakbuf.buf);
     if(!res){ // never happens according to the API
-        mp_raise_ValueError("Failed to tweak the public key");
+        mp_raise_ValueError(MP_ERROR_TEXT("Failed to tweak the public key"));
         return mp_const_none;
     }
 
@@ -620,7 +630,7 @@ STATIC mp_obj_t usecp256k1_ec_privkey_tweak_mul(mp_obj_t privarg, const mp_obj_t
 
     int res = secp256k1_ec_seckey_tweak_mul(ctx, privbuf.buf, tweakbuf.buf);
     if(!res){ // never happens according to the API
-        mp_raise_ValueError(MP_ERROR_TEXT("Failed to tweak the public key"));
+        mp_raise_ValueError(MP_ERROR_TEXT("Failed to tweak the private key"));
         return mp_const_none;
     }
     return mp_const_none;
@@ -661,35 +671,27 @@ STATIC MP_DEFINE_CONST_FUN_OBJ_2(usecp256k1_ec_pubkey_tweak_mul_obj, usecp256k1_
 // adds public keys
 STATIC mp_obj_t usecp256k1_ec_pubkey_combine(mp_uint_t n_args, const mp_obj_t *args){
     maybe_init_ctx();
-    secp256k1_pubkey pubkey;
-    secp256k1_pubkey ** pubkeys;
-    pubkeys = (secp256k1_pubkey **)malloc(sizeof(secp256k1_pubkey*)*n_args);
-    mp_buffer_info_t pubbuf;
-    for(unsigned int i=0; i<n_args; i++){ // TODO: can be refactored to avoid allocation
+    // Validate every argument first: nothing is allocated on the error paths.
+    // The pubkeys are 64-byte blobs, so the buffers are used in place.
+    const secp256k1_pubkey **pubkeys = m_new(const secp256k1_pubkey *, n_args);
+    for(mp_uint_t i=0; i<n_args; i++){
+        mp_buffer_info_t pubbuf;
         mp_get_buffer_raise(args[i], &pubbuf, MP_BUFFER_READ);
         if(pubbuf.len != 64){
-            for(unsigned int j=0; j<i; j++){
-                free(pubkeys[j]);
-            }
-            free(pubkeys);
+            m_del(const secp256k1_pubkey *, pubkeys, n_args);
             mp_raise_ValueError(MP_ERROR_TEXT("All pubkeys should be 64 bytes long"));
-            return mp_const_none;
         }
-        pubkeys[i] = (secp256k1_pubkey *)malloc(64);
-        memcpy(pubkeys[i]->data, pubbuf.buf, 64);
+        pubkeys[i] = (const secp256k1_pubkey *)pubbuf.buf;
     }
-    int res = secp256k1_ec_pubkey_combine(ctx, &pubkey, (const secp256k1_pubkey *const *)pubkeys, n_args);
+    secp256k1_pubkey pubkey;
+    int res = secp256k1_ec_pubkey_combine(ctx, &pubkey, pubkeys, n_args);
+    m_del(const secp256k1_pubkey *, pubkeys, n_args);
     if(!res){
         mp_raise_ValueError(MP_ERROR_TEXT("Failed combining public keys"));
-        return mp_const_none;
     }
     vstr_t vstr;
     vstr_init_len(&vstr, 64);
     memcpy((byte*)vstr.buf, pubkey.data, 64);
-    for(unsigned int i=0; i<n_args; i++){
-        free(pubkeys[i]);
-    }
-    free(pubkeys);
     return mp_obj_new_str_from_vstr(&mp_type_bytes, &vstr);
 }
 
@@ -810,6 +812,7 @@ STATIC mp_obj_t usecp256k1_schnorrsig_sign(mp_uint_t n_args, const mp_obj_t *arg
     if(secbuf.len == 32){
         int res = secp256k1_keypair_create(ctx, (secp256k1_keypair *)keypair, secbuf.buf);
         if(!res){
+            secure_zero(keypair, sizeof(keypair));
             mp_raise_ValueError(MP_ERROR_TEXT("Failed to create keypair"));
             return mp_const_none;
         }
@@ -819,6 +822,8 @@ STATIC mp_obj_t usecp256k1_schnorrsig_sign(mp_uint_t n_args, const mp_obj_t *arg
     byte sig[64];
 
     int res = secp256k1_schnorrsig_sign32(ctx, sig, msgbuf.buf, (secp256k1_keypair *)keypair, data);
+    // the keypair copy holds the secret key: clear it before returning or raising
+    secure_zero(keypair, sizeof(keypair));
     if(!res){
         mp_raise_ValueError(MP_ERROR_TEXT("Failed to sign"));
         return mp_const_none;
