@@ -479,11 +479,12 @@ STATIC mp_obj_t usecp256k1_ec_pubkey_negate(mp_obj_t arg){
 
 STATIC MP_DEFINE_CONST_FUN_OBJ_1(usecp256k1_ec_pubkey_negate_obj, usecp256k1_ec_pubkey_negate);
 
-// tweak private key in place
+// tweak private key in place (bytearray only; bytes raises TypeError).
+// On failure libsecp256k1 zeroes the key, and ValueError is raised.
 STATIC mp_obj_t usecp256k1_ec_privkey_tweak_add(mp_obj_t privarg, const mp_obj_t tweakarg){
     maybe_init_ctx();
     mp_buffer_info_t privbuf;
-    mp_get_buffer_raise(privarg, &privbuf, MP_BUFFER_READ);
+    mp_get_buffer_raise(privarg, &privbuf, MP_BUFFER_RW);
     if(privbuf.len != 32){
         mp_raise_ValueError(MP_ERROR_TEXT("Private key should be 32 bytes long"));
         return mp_const_none;
@@ -541,7 +542,7 @@ STATIC MP_DEFINE_CONST_FUN_OBJ_2(usecp256k1_ec_privkey_add_obj, usecp256k1_ec_pr
 STATIC mp_obj_t usecp256k1_ec_pubkey_tweak_add(mp_obj_t pubarg, const mp_obj_t tweakarg){
     maybe_init_ctx();
     mp_buffer_info_t pubbuf;
-    mp_get_buffer_raise(pubarg, &pubbuf, MP_BUFFER_READ);
+    mp_get_buffer_raise(pubarg, &pubbuf, MP_BUFFER_RW);
     if(pubbuf.len != 64){
         mp_raise_ValueError(MP_ERROR_TEXT("Public key should be 64 bytes long"));
         return mp_const_none;
@@ -604,7 +605,7 @@ STATIC MP_DEFINE_CONST_FUN_OBJ_2(usecp256k1_ec_pubkey_add_obj, usecp256k1_ec_pub
 STATIC mp_obj_t usecp256k1_ec_privkey_tweak_mul(mp_obj_t privarg, const mp_obj_t tweakarg){
     maybe_init_ctx();
     mp_buffer_info_t privbuf;
-    mp_get_buffer_raise(privarg, &privbuf, MP_BUFFER_READ);
+    mp_get_buffer_raise(privarg, &privbuf, MP_BUFFER_RW);
     if(privbuf.len != 32){
         mp_raise_ValueError(MP_ERROR_TEXT("Private key should be 32 bytes long"));
         return mp_const_none;
@@ -631,7 +632,7 @@ STATIC MP_DEFINE_CONST_FUN_OBJ_2(usecp256k1_ec_privkey_tweak_mul_obj, usecp256k1
 STATIC mp_obj_t usecp256k1_ec_pubkey_tweak_mul(mp_obj_t pubarg, const mp_obj_t tweakarg){
     maybe_init_ctx();
     mp_buffer_info_t pubbuf;
-    mp_get_buffer_raise(pubarg, &pubbuf, MP_BUFFER_READ);
+    mp_get_buffer_raise(pubarg, &pubbuf, MP_BUFFER_RW);
     if(pubbuf.len != 64){
         mp_raise_ValueError(MP_ERROR_TEXT("Public key should be 64 bytes long"));
         return mp_const_none;
